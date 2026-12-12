@@ -565,6 +565,8 @@ def http_refresh_token(request):
         request.setResponseCode(500)
         return json.dumps({'error': 'Token refresh failed — check logs and ensure CTRADER_REFRESH_TOKEN is set'}).encode('utf-8')
 
+MAX_VOLUME = 100_000  # HARD SAFETY LIMIT — max 1 standard lot (100000 units)
+
 @app.route('/api/market-order', methods=['POST'])
 def http_market_order(request):
     body = request.content.read().decode('utf-8')
@@ -577,6 +579,14 @@ def http_market_order(request):
         comment = data.get('comment', '')
         relativeStopLoss = data.get('relativeStopLoss')
         relativeTakeProfit = data.get('relativeTakeProfit')
+
+        # HARD SAFETY BLOCK — never send more than MAX_VOLUME units to broker
+        if volume > MAX_VOLUME:
+            request.setResponseCode(400)
+            return json.dumps({
+                'error': f'SAFETY_BLOCK: volume {volume} exceeds MAX_VOLUME {MAX_VOLUME}. Order rejected.'
+            }).encode('utf-8')
+
         result = sendProtoOANewOrderReq(symbolId, orderType, tradeSide, volume, None, comment, relativeStopLoss, relativeTakeProfit)
         result.addCallback(encodeResult)
         if type(result) is str:
